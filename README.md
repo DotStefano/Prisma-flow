@@ -2,7 +2,7 @@
 
 A no-code visual editor for PRISMA 2020 flow diagrams, for LaTeX users and everyone else.
 
-**Open it:** https://dotstefano.github.io/prisma-flow/
+**Open it:** https://dotstefano.github.io/Prisma-flow/
 
 ## Features
 
