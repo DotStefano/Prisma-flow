@@ -11,7 +11,7 @@ A no-code visual editor for PRISMA 2020 flow diagrams, for LaTeX users and every
 - Counts written as `(n = 25)` update totals and subtractions
 - Live check that reports where the diagram differs from the template
 - Live TikZ code (snippet or full document in several paper sizes)
-- Export to PDF, SVG, PNG and PowerPoint
+- Export to PDF (fonts embedded), SVG, PNG and PowerPoint
 - Save and reopen projects as JSON
 
 ## Privacy
@@ -23,7 +23,7 @@ Export libraries are loaded from public CDNs, so exporting needs an internet con
 
 - No templates for updated reviews
 - The check covers the flow diagram only, not the PRISMA 2020 checklist, and cannot tell whether your counts are correct
-- The PDF export writes some symbols (such as ≥ or Greek letters) in plain ASCII
+- The PDF fonts cover Latin and Greek text and common symbols; other scripts are not included
 
 ## Credits
 
@@ -40,6 +40,9 @@ Exports use [jsPDF](https://github.com/parallax/jsPDF),
 [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) and
 [PptxGenJS](https://github.com/gitbrent/PptxGenJS).
 
+PDF exports embed subsets of the Liberation fonts 2.x, renamed "PF" as required by their
+[SIL Open Font License](fonts/LICENSE.txt).
+
 ## License
 
-Code: MIT (see [LICENSE](LICENSE)). The PRISMA template keeps its CC BY 4.0 license.
+Code: MIT (see [LICENSE](LICENSE)). The fonts in `fonts/` keep the SIL OFL 1.1. The PRISMA template keeps its CC BY 4.0 license.

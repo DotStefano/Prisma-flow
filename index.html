@@ -165,10 +165,10 @@ function runs(str,st){
   return [...runs(str.slice(0,m.index),st),...inner,...runs(str.slice(m.index+m[0].length),st)];
 }
 const font=(n,r)=>`${r.i?'italic ':''}${r.b?700:400} ${FS[n.size]}px ${family(n)}`;
-const width=(n,r,t)=>{meas.font=font(n,r);return meas.measureText(t).width};
+const width=(n,r,t)=>{meas.font=font(n,r);meas.fontKerning='none';return meas.measureText(t).width};
 /* devuelve líneas [{ind, w, words:[{t,b,i,c,gap,w}]}] con anchos en px */
 const ASCII={'≥':'>=','≤':'<=','→':'->','←':'<-','↑':'^','↓':'v','≠':'!=','≈':'~','μ':'µ','α':'alpha','β':'beta','γ':'gamma','δ':'delta','κ':'kappa','χ':'chi','Δ':'Delta','−':'-'};
-let asciiMode=false; /* las fuentes estándar del PDF no traen estos símbolos */
+let asciiMode=false, fontsEmbedded=true; /* las fuentes estándar del PDF no traen estos símbolos */
 function layoutText(n,text,maxPx){
   if(asciiMode)text=text.replace(/[≥≤→←↑↓≠≈μαβγδκχΔ−]/g,x=>ASCII[x]);
   const out=[], base={b:!!n.bold,i:!!n.italic,c:n.color};
@@ -198,7 +198,7 @@ function svgLine(n,line,x0,boxW,align,y){
   let x=x0,extra=0;
   if(align==='center')x=x0+(boxW-line.w)/2;else if(align==='right')x=x0+boxW-line.w;else if(line.ind)x=x0+14;
   if(align==='justify'&&line.soft&&line.words.length>1)extra=(boxW-line.w-(line.ind?14:0))/(line.words.length-1);
-  return line.words.map((w,k)=>{x+=w.gap+(k?extra:0);const t=`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="${family(n)}" font-size="${FS[n.size]}" font-weight="${w.b?'bold':'normal'}" font-style="${w.i?'italic':'normal'}" fill="${w.c}">${esc(w.t.replace(/\u00a0/g,' '))}</text>`;x+=w.w;return t}).join('');
+  return line.words.map((w,k)=>{x+=w.gap+(k?extra:0);const t=`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" style="font-kerning:none" font-family="${family(n)}" font-size="${FS[n.size]}" font-weight="${w.b?'bold':'normal'}" font-style="${w.i?'italic':'normal'}" fill="${w.c}">${esc(w.t.replace(/\u00a0/g,' '))}</text>`;x+=w.w;return t}).join('');
 }
 
 /* ---------- bloques azules ---------- */
@@ -555,12 +555,21 @@ async function png(){
 async function pdf(){
   await script('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   await script('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.3/dist/svg2pdf.umd.min.js');
-  let c;asciiMode=true;try{c=cropped()}finally{asciiMode=false}
+  /* fuente incrustada (muchas revistas lo exigen); si no carga, fuentes estándar del PDF */
+  const key=fontKey();let F=null;
+  try{await script(`fonts/${key}.js`);F=window.PRISMA_FONTS[key]}catch(e){}
+  fontsEmbedded=!!F;
+  let c;asciiMode=!F;try{c=cropped()}finally{asciiMode=false}
+  const svgText=F?c.text.replace(/font-family="[^"]*"/g,'font-family="PF"'):c.text;
   const p=paperSize();
   const W=p?p.w:c.w*10,H=p?p.h:c.h*10,m=p?p.m:0;
   const k=p?Math.min(1,(W-2*m)/(c.w*10),(H-2*m)/(c.h*10)):1;
-  const out=new window.jspdf.jsPDF({unit:'mm',format:[W,H],orientation:W>H?'l':'p'});
-  const el=new DOMParser().parseFromString(c.text,'image/svg+xml').documentElement;
+  const out=new window.jspdf.jsPDF({unit:'mm',format:[W,H],orientation:W>H?'l':'p',putOnlyUsedFonts:true});
+  if(F){
+    for(const style of Object.keys(F)){out.addFileToVFS(`PF-${style}.ttf`,F[style]);out.addFont(`PF-${style}.ttf`,'PF',style)}
+    out.setFont('PF','normal');
+  }
+  const el=new DOMParser().parseFromString(svgText,'image/svg+xml').documentElement;
   el.style.position='absolute';el.style.left='-99999px';document.body.appendChild(el);
   try{await out.svg(el,{x:(W-c.w*10*k)/2,y:p?m:0,width:c.w*10*k,height:c.h*10*k})}finally{el.remove()}
   return out.output('blob');
@@ -588,7 +597,7 @@ async function pptx(){
   });
   for(const n of doc.nodes){
     const shape={rect:'rect',round:'roundRect',ellipse:'ellipse',diamond:'diamond',text:'rect'}[n.shape],align=n.rot?'center':n.align;
-    const o={shape,x:X(n.x-n.w/2),y:Yy(n.y-n.h/2),w:IN(n.w),h:IN(n.h),fontSize:PT(FS[n.size]),fontFace:face().ppt,align,valign:'middle',margin:2,
+    const o={shape,x:X(n.x-n.w/2),y:Yy(n.y-n.h/2),w:IN(n.w),h:IN(n.h),fontSize:PT(FS[n.size]),fontFace:face().ppt,align,valign:'middle',margin:[4,4,0,0],
       fill:n.nofill?{color:'FFFFFF',transparency:100}:{color:hex(n.fill)},line:n.nostroke?{type:'none'}:{color:hex(n.stroke),width:n.lw,dashType:DASHP[n.dash]}};
     if(n.shape==='round')o.rectRadius=.08;
     if(n.rot)o.vert='vert270';
@@ -613,7 +622,7 @@ async function doExport(kind){
     if(!dl)return msg('Downloads are not available in this view. Open the page on claude.ai.');
     const data=kind==='png'?await png():kind==='pdf'?await pdf():kind==='pptx'?await pptx():cropped($('clearbg').checked).text;
     await dl.save({filename:'prisma-flow-diagram.'+kind,data});
-    msg('File saved.');
+    msg(kind==='pdf'&&!fontsEmbedded?'File saved, but the fonts could not be embedded.':'File saved.');
   }catch(e){msg(e&&e.code==='declined'?'Download cancelled.':'Export failed: '+(e&&e.message||e))}
 }
 
